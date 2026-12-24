@@ -5,7 +5,7 @@
 <h1 align="center">SuperCodex</h1>
 
 <p align="center">
-  <strong>一个长期懂你的主会话，一群在隔离分支并行干活的工人 —— 本地多工作区 AI 编程工作台</strong>
+  <strong>基于 Codex 的本地 AI 编程工作台：一个长期主会话统筹，多个 AI 工人在隔离分支并行写代码，不用另开 Codex</strong>
 </p>
 
 <p align="center">
