@@ -2,7 +2,7 @@
   "name": "supercodex",
   "productName": "SuperCodex",
   "version": "0.1.0",
-  "description": "SuperCodex - 长期主会话 + queue/steer 多工桌面客户端",
+  "description": "SuperCodex - local AI coding harness on top of Codex app-server: SuperAgent orchestration with long-lived main session, Queue/Steer and parallel isolated workers",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite build && electron .",
