@@ -1,0 +1,42 @@
+appId: com.supercodex.desktop
+productName: SuperCodex
+copyright: Copyright © 2026 SuperCodex
+directories:
+  output: release
+  buildResources: assets
+
+# 主进程与 preload 仅使用 Node 内置模块，无需携带 node_modules
+files:
+  - electron/**/*
+  - dist/**/*
+  - assets/icon.ico
+  - assets/icon.png
+  - package.json
+  - "!node_modules/**/*"
+
+extraMetadata:
+  main: electron/main.cjs
+
+win:
+  icon: assets/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: SuperCodex
+  uninstallDisplayName: SuperCodex
+  deleteAppDataOnUninstall: false
+  artifactName: "SuperCodex Setup ${version}.${ext}"
+
+portable:
+  artifactName: "SuperCodex Portable ${version}.${ext}"

@@ -126,7 +126,18 @@ SuperCodex 做的正是**补齐这一层**：后端通过 JSON-RPC 直接驱动�
 > 后端脚本默认位于 **`C:\Users\Admin\.superagent\superagent.py`**；`electron/main.cjs` 按顺序查找 Python：`C:\Users\Admin\AppData\Local\Programs\Python\Python313\python.exe` → 系统 `PATH` 中的 `python`。
 > 如果你的后端路径不同，修改 `electron/main.cjs` 顶部的 `SUPERAGENT_SCRIPT` 与 `PYTHON_CANDIDATES` 即可。
 
-### 1. 安装依赖
+### 1. 直接下载安装包（推荐）
+
+[v0.1.0 Release](https://github.com/jun913451-byte/SuperCodex/releases/tag/v0.1.0) 提供两个 Windows x64 可执行文件，双击即可运行：
+
+| 文件 | 说明 |
+| --- | --- |
+| `SuperCodex.Setup.0.1.0.exe` | **安装版**：带安装向导，可自定义安装目录，自动创建桌面与开始菜单快捷方式，支持卸载 |
+| `SuperCodex.Portable.0.1.0.exe` | **便携版**：免安装，双击直接启动，适合放在 U 盘或临时目录使用 |
+
+> **运行前提（如实说明）**：安装包内是 Electron 桌面工作台，SuperAgent 后端引擎（`C:\Users\Admin\.superagent\superagent.py` 与 Python 3.10+）需要在同一台机器上另行部署。桌面端按 `electron/main.cjs` 顶部 `SUPERAGENT_SCRIPT` 与 `PYTHON_CANDIDATES` 的路径约定自动拉起后端；换机器部署时，请同步部署后端目录，并按实际路径修改这两处常量后重新打包。若直接从源码运行，也需满足下述开发要求。
+
+### 2. 从源码安装依赖
 
 仓库 `.npmrc` 已预置 npmmirror 镜像与 Electron 二进制镜像，国内可直接拉取：
 
@@ -148,7 +159,7 @@ if ($installer) { node $installer.FullName }
 
 </details>
 
-### 2. 启动桌面应用（推荐）
+### 3. 启动桌面应用（从源码，推荐）
 
 **方式一：一键启动脚本（最省事）**
 
@@ -162,7 +173,7 @@ node start-desktop.mjs
 
 `start-desktop.mjs` 会先清除可能从其它 Electron 宿主（如 DSH、VS Code 终端）继承的 `ELECTRON_RUN_AS_NODE`，完成构建后再拉起 Electron 窗口。
 
-### 3. 终端 CLI 模式（纯文本交互，无 GUI）
+### 4. 终端 CLI 模式（纯文本交互，无 GUI）
 
 后端本身也是一个完整的终端客户端，支持脱离桌面软件独立运行：
 
@@ -504,6 +515,17 @@ node node_modules/vite/bin/vite.js build
 - **构建产物**：桌面端加载的是 `dist/` 构建结果，不是 Vite 热更新开发服务器。修改 `src/` 后需重新运行 `node node_modules/vite/bin/vite.js build` 再启动（`start-desktop.mjs` 已自动包含构建步骤）。
 - **样式分层**：全局主题变量与基础组件样式在 `src/styles.css`；批注、预览、工作台标签、Diff、文件树等扩展组件样式集中在 `src/extra-features.css`，并在 `src/main.jsx` 中后引入以正确覆盖基础样式。
 - **Markdown 安全渲染注意**：所有渲染消息与预览的 `<ReactMarkdown>` 均带有 `urlTransform={passthroughUrl}`。Windows 盘符路径 `C:/...` 若被默认 URL 过滤判为非白名单协议会丢失 `href`，因此修改 Markdown 组件时务必保留该属性，并在链接点击回调中调用 `e.preventDefault()` 防止桌面窗口重载。
+- **打包 Windows 安装包**：使用 `electron-builder@25.1.8`（配置见 `electron-builder.yml`），同时产出 NSIS 安装版与便携版：
+
+```powershell
+Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+$env:ELECTRON_BUILDER_BINARIES_MIRROR = "https://npmmirror.com/mirrors/electron-builder-binaries/"
+node node_modules\vite\bin\vite.js build
+.\node_modules\.bin\electron-builder.cmd --win --x64 --publish never
+```
+
+产物位于 `release/`：`SuperCodex Setup 0.1.0.exe`（安装版）、`SuperCodex Portable 0.1.0.exe`（便携版）、`win-unpacked/`（免压缩目录）。主进程与 preload 仅用 Node 内置模块，因此不携带 `node_modules`，单个 exe 约 84 MB（主要是 Electron 运行时）。
+
 - **自动化窗口截图**：主进程内置了截图参数支持（不影响正常功能），可用于 UI 回归检查：
 
 ```powershell
