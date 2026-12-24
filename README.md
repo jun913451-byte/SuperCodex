@@ -1,5 +1,5 @@
-<p align="center">
-  <img src="./assets/icon.png" alt="SuperCodex Logo" width="116" />
+﻿<p align="center">
+  <img src="assets/icon.png" alt="SuperCodex Logo" width="116" />
 </p>
 
 <h1 align="center">SuperCodex</h1>
@@ -30,7 +30,7 @@
 </p>
 
 <p align="center">
-  <img src="./assets/screenshot-main.png" alt="SuperCodex 主界面" width="100%" />
+  <img src="assets/screenshot-main.png" alt="SuperCodex 主界面" width="100%" />
 </p>
 
 <hr />
@@ -204,7 +204,7 @@ python C:\Users\Admin\.superagent\superagent.py --self-test
 5. 发送消息时，模型会收到「原文引用 + 你的逐条批注评论 + 你的补充消息」结构化文本，定向回应你的意见。
 
 <p align="center">
-  <img src="./assets/screenshot-preview.png" alt="多标签文件预览工作台" width="100%" />
+  <img src="assets/screenshot-preview.png" alt="多标签文件预览工作台" width="100%" />
 </p>
 
 ### 右侧：工作台与文件预览
@@ -233,7 +233,7 @@ python C:\Users\Admin\.superagent\superagent.py --self-test
 - **语音转文字**：点输入框右下方麦克风图标开始/停止语音识别（说话时图标显示红色脉冲）。若浏览器在线语音识别网络不可用，会自动调用 Windows 原生听写工具条（`Win + H`），文字直接进入输入框。
 
 <p align="center">
-  <img src="./assets/screenshot-worker.png" alt="工人详情与实时活动" width="100%" />
+  <img src="assets/screenshot-worker.png" alt="工人详情与实时活动" width="100%" />
 </p>
 
 ---

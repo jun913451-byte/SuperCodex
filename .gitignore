@@ -10,9 +10,9 @@ dist/
 .DS_Store
 Thumbs.db
 
-# 自动化测试截图与临时产物
-screenshot*.png
-accept-*.png
-ui-*.png
-ui-*.gif
-ui-check.png
+# 自动化测试截图与临时产物（仅忽略根目录，不影响 assets/ 下的文档配图）
+/screenshot*.png
+/accept-*.png
+/ui-*.png
+/ui-*.gif
+/ui-check.png
