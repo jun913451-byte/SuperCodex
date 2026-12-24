@@ -1,0 +1,21 @@
+const { contextBridge, ipcRenderer } = require('electron')
+
+contextBridge.exposeInMainWorld('saDesktop', {
+  pickFiles: () => ipcRenderer.invoke('pick-files'),
+  revealSpacedFile: (file) => ipcRenderer.invoke('reveal-spaced-file', file),
+  showSystemNotify: ({ title, body }) => ipcRenderer.invoke('show-system-notify', { title, body }),
+  getWorkspaces: () => ipcRenderer.invoke('get-workspaces'),
+  addWorkspace: () => ipcRenderer.invoke('add-workspace'),
+  selectWorkspace: (p) => ipcRenderer.invoke('select-workspace', p),
+  removeWorkspace: (p) => ipcRenderer.invoke('remove-workspace', p),
+  restartWorkspace: (p) => ipcRenderer.invoke('restart-workspace', p),
+  openFolder: (p) => ipcRenderer.invoke('open-folder', p),
+  quitApp: () => ipcRenderer.invoke('quit-app'),
+  startSystemDictation: () => ipcRenderer.invoke('start-system-dictation'),
+  openExternalUrl: (url) => ipcRenderer.invoke('open-external-url', url),
+  onWorkspacesChanged: (cb) => {
+    const listener = (_evt, data) => cb(data)
+    ipcRenderer.on('workspaces-changed', listener)
+    return () => ipcRenderer.removeListener('workspaces-changed', listener)
+  },
+})

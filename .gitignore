@@ -1,0 +1,18 @@
+# 依赖与构建产物
+node_modules/
+dist/
+.vite/
+
+# 日志与本地临时文件
+*.log
+*.local
+*.tmp
+.DS_Store
+Thumbs.db
+
+# 自动化测试截图与临时产物
+screenshot*.png
+accept-*.png
+ui-*.png
+ui-*.gif
+ui-check.png
