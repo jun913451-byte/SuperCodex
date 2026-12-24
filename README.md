@@ -1,4 +1,4 @@
-﻿<p align="center">
+<p align="center">
   <img src="https://cdn.jsdelivr.net/gh/jun913451-byte/SuperCodex@main/assets/icon.png" alt="SuperCodex Logo" width="116" />
 </p>
 
@@ -19,6 +19,7 @@
 
 <p align="center">
   <a href="#-简介">简介</a> ·
+  <a href="#-定位与边界">定位与边界</a> ·
   <a href="#-核心亮点">核心亮点</a> ·
   <a href="#-快速开始">快速开始</a> ·
   <a href="#-交互模型">交互模型</a> ·
@@ -45,6 +46,47 @@
   负责多工作区进程管理、实时对话流、多标签文件预览与内嵌编辑、合并前 Diff 查看、选区批注、语音输入等交互。前端直接请求本地 Python HTTP 接口，低延迟、无额外转发层。
 - **SuperAgent 后端引擎（`C:\Users\Admin\.superagent\superagent.py`）**
   通过 JSON-RPC 驱动 Codex `app-server` 会话。主会话 **Astra** 只读统筹（不直接修改项目文件），按需向最多 **4 个独立 Git worktree 工人** 派发或追加任务，内置持久化 FIFO 队列、`turn/steer` 原生插话、看门狗防卡死、合并前闸门与 Outbox 对话汇报。
+
+---
+
+## 🎯 定位与边界
+
+> **The harness of the harness** —— 给 Codex 套上一层它自己没有做完整的 SuperAgent 编排层。
+
+### 为什么做这个项目
+
+Codex 本身提供了可靠的底层 Agent 能力（`app-server` 的会话、工具调用、模型与推理强度、沙箱与审批策略），但它并没有把 **SuperAgent 那一套多工人编排** 做成开箱即用的完整形态：没有「一个长期主负责人 + 严格 FIFO 队列 + 原生插话 + 多工人 Git worktree 并行 + 看门狗 + 合并闸门 + 对话式交付」这一整层。
+
+SuperCodex 做的正是**补齐这一层**：后端通过 JSON-RPC 直接驱动本机的 Codex `app-server`，前端提供属于这一层的桌面工作台。因此：
+
+- **不需要额外打开 Codex**：只要本机装好 Codex CLI 并配置好模型，所有使用都在 SuperCodex 一个窗口里完成——不需要同时开 Codex 终端、Codex 桌面版或 DSH；
+- 底层推理与工具执行仍由 Codex 完成，SuperCodex 不重复造模型运行时，只负责调度、交互与工作台。
+
+### 复原了哪些 Codex 的操作
+
+在交互与协议层面，尽可能沿用 Codex 的原生操作习惯：
+
+- **原生会话协议**：`turn/start`（带 `model`、`effort`、`sandboxPolicy`、`approvalPolicy`）、`turn/steer`、`turn/interrupt` 与持久化 `thread` 会话；
+- **模型与推理强度**：`router`（主会话）与 `worker`（工人）各自独立选择模型与思考强度，配置写回本地并沿用 Codex 模型目录；
+- **桌面操作习惯**：`Enter` 排队发送、`Ctrl + Enter` 插话纠偏、`/` 技能菜单、选中助手回复文字做批注、聊天文件链接左键预览 / `Ctrl + 左键` 用系统默认应用打开、多标签文件预览与编辑、文件树多选与右键菜单、`Ctrl + F` 文件内查找、Git 变更列表与合并前 Diff。
+
+### 没有复现 DSH SuperAgent 原型的部分，以及实现方式与原因
+
+本项目**不是 DSH 内置 SuperAgent 的逐项克隆**。以下是有意与 DSH 原型不同、或暂未复现的部分，以及背后的取舍：
+
+| DSH SuperAgent 原型 | 本项目的实现 | 不同 / 未复现的原因 |
+| --- | --- | --- |
+| **Ticket / Assignment 工单状态机 + Review 人工卡位验收** | Ticket / Assignment 仅作后台内部记录，交付直接走 Outbox 对话汇报（`review_required = False`）；合并前提供**非阻塞 Diff 查看**与合并闸门（禁改 `.git`、行数上限、可选测试命令） | 避免“人工点通过之前 Astra 停摆”的阻塞体验，让对话流保持连续；把审阅权交给用户，但不卡住后续任务 |
+| **多会话切换 / 侧栏会话列表 /「新会话」** | 每个项目**唯一一个长期主会话 Astra**，左栏只列项目工作区 | 目标是让主会话持续累积项目脉络，而不是让用户管理一堆会话；因此不提供多开主会话 |
+| **权限状态选择器、审批确认弹窗、桌面菜单栏** | 默认 `full access` + `unattended: True` 无人值守，隐藏菜单栏，无权限下拉 | 减少误点降权导致工人写不了文件的排查成本；审批与提问由后端自动应答，界面收敛到核心工作流 |
+| **内置终端、Git 提交图、完整 IDE 式侧栏、插件体系** | 右侧只做 `任务 / 文件 / Git` 三个工作台页签 + 文件预览/内嵌编辑/搜索/右键菜单 + 只读 Git 状态与 Diff | 优先把“看结果、看文件、看变更、合并”这条高频路径做扎实，不引入终端与提交图等重型组件 |
+| **跨会话 `@` 引用、`.cluepack` 资料包、多模态图片输入** | 附件以「本地文件绝对路径引用」拼入消息文本（`@路径` / `【附带材料文件】`），不把图片字节送进多模态协议 | 保持与现有 `/api/send` 文本协议兼容；模型与工人本身具备读本地文件的能力，无需改动底层多模态传输 |
+| **跨工单经验记忆** | `memory_store.py` 已实现但默认 `memory_enabled = False`（在主配置中可开启） | 一期优先保证队列、插话与并行调度的稳定性；主会话本身仍保留长期上下文记忆 |
+| **侧栏独立「最近项目」区、通知中心、直方图面板** | 左栏单一项目列表自带相对时间与 📌 置顶；任务完成 / 需要注意时通过 **Windows 系统通知**提醒，不做独立通知列表 | 避免与左侧工作区栏、对话里的交付卡片重复；系统通知在切去别的窗口时更实用 |
+| **直连中转站拉取全量模型列表** | 模型下拉**只读 Codex 配置目录**（`relay-models.json` / `model/list`）中注册的模型 | 未注册到 Codex 模型目录的模型无法在 `app-server` 中正常跑通，与其列出点不动的模型，不如严格以配置为准 |
+| **Electron 主进程转发所有后端请求** | 前端直接 `fetch` 本地 Python HTTP 接口，主进程只管多工作区后端生命周期与系统 IPC | 少一层转发、延迟更低；每个项目独立端口并存，切项目后台继续跑 |
+
+> 除此之外，CLI 侧只保留 9 条极简命令（`/help`、`/queue`、`/steer`、`/workers`、`/stop`、`/merge`、`/model`、`/skill`、`/quit`），旧版管理命令已收敛到后台自动处理。
 
 ---
 
