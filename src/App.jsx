@@ -367,7 +367,6 @@ export default function App() {
   const [launchScreen, setLaunchScreen] = useState(false)
   const [launchWorkspace, setLaunchWorkspace] = useState('__none__')
   const [launchWsOpen, setLaunchWsOpen] = useState(false)
-  const [launchModeOpen, setLaunchModeOpen] = useState(false)
   const [launchSearch, setLaunchSearch] = useState('')
   const launchWsRef = useRef(null)
 
@@ -770,12 +769,11 @@ export default function App() {
     const h = (e) => {
       if (launchWsRef.current && !launchWsRef.current.contains(e.target)) {
         setLaunchWsOpen(false)
-        setLaunchModeOpen(false)
       }
     }
-    if (launchWsOpen || launchModeOpen) document.addEventListener('mousedown', h)
+    if (launchWsOpen) document.addEventListener('mousedown', h)
     return () => document.removeEventListener('mousedown', h)
-  }, [launchWsOpen, launchModeOpen])
+  }, [launchWsOpen])
 
   const openLaunchScreen = async () => {
     if (standalone) {
@@ -786,7 +784,6 @@ export default function App() {
     }
     setLaunchWorkspace(wsData.activeProject || '__none__')
     setLaunchWsOpen(false)
-    setLaunchModeOpen(false)
     setLaunchSearch('')
     setRightOpen(false)
     setLaunchScreen(true)
@@ -796,7 +793,6 @@ export default function App() {
   const pickLaunchWorkspace = (ws) => {
     setLaunchWorkspace(ws)
     setLaunchWsOpen(false)
-    setLaunchModeOpen(false)
     setTimeout(() => inputRef.current && inputRef.current.focus(), 30)
   }
 
@@ -1264,7 +1260,7 @@ export default function App() {
                     </div>
                     <div className="launch-selectors">
                       <div className="launch-select-wrap">
-                        <button className={`launch-pill ${launchWsOpen ? 'active' : ''}`} onClick={() => { setLaunchWsOpen(!launchWsOpen); setLaunchModeOpen(false) }}>
+                        <button className={`launch-pill ${launchWsOpen ? 'active' : ''}`} onClick={() => setLaunchWsOpen(!launchWsOpen)}>
                           <span className="launch-pill-ic">📁</span>
                           <span>{launchWorkspace === '__none__' ? '不在项目中工作' : projectName(launchWorkspace)}</span>
                           <span className="launch-caret">▾</span>
@@ -1276,7 +1272,7 @@ export default function App() {
                             </div>
                             <div className="launch-drop-list">
                               <button className="launch-drop-item" onClick={() => pickLaunchWorkspace('__none__')}>
-                                <span className="ld-ic">×</span><span>不在项目中工作</span>
+                                <span className="ld-ic">×</span><span>不在项目中工作（非superagent 仅单模型对话）</span>
                                 {launchWorkspace === '__none__' && <span className="ld-check">✓</span>}
                               </button>
                               <div className="launch-drop-divider" />
@@ -1300,30 +1296,6 @@ export default function App() {
                         )}
                       </div>
 
-                      <div className="launch-select-wrap">
-                        <button className={`launch-pill ${launchModeOpen ? 'active' : ''}`} onClick={() => { setLaunchModeOpen(!launchModeOpen); setLaunchWsOpen(false) }}>
-                          <span>{launchWorkspace === '__none__' ? '聊天模式' : 'SuperAgent 编排'}</span>
-                          <span className="launch-caret">▾</span>
-                        </button>
-                        {launchModeOpen && (
-                          <div className="launch-drop mode-drop">
-                            <div className="launch-drop-list">
-                              <button className="launch-drop-item" onClick={() => pickLaunchWorkspace('__none__')}>
-                                <span>聊天模式（不在项目中工作）</span>
-                                {launchWorkspace === '__none__' && <span className="ld-check">✓</span>}
-                              </button>
-                              <button className="launch-drop-item" onClick={() => {
-                                const first = (launchWorkspace !== '__none__' && launchWorkspace) || wsData.activeProject
-                                if (first) pickLaunchWorkspace(first)
-                                else setLaunchModeOpen(false)
-                              }}>
-                                <span>SuperAgent 编排（在项目工作）</span>
-                                {launchWorkspace !== '__none__' && <span className="ld-check">✓</span>}
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
                     </div>
 
                     <div className="composer launch-composer">

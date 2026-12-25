@@ -51,7 +51,7 @@
 .launch-caret { font-size: 10px; color: var(--text-secondary); margin-left: 2px; }
 
 .launch-drop {
-  position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; width: 310px;
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; width: 370px;
   background: #262830; border: 1px solid rgba(255,255,255,0.09); border-radius: 13px; padding: 8px;
   box-shadow: 0 16px 44px rgba(0,0,0,0.48); color: #eff0f5;
 }
@@ -80,3 +80,5 @@
 .launch-composer { width: 100% !important; max-width: none !important; align-self: stretch !important; margin: 0 !important; box-shadow: 0 10px 34px rgba(0,0,0,.16); }
 .launch-composer textarea { min-height: 104px; }
 .launch-mode-hint { font-size: 12px; color: var(--text-secondary); }
+
+.launch-drop-item span:nth-child(2) { white-space: nowrap; }
