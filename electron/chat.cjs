@@ -156,7 +156,7 @@ class StandaloneChat {
     }
   }
 
-  async sendText(text, model) {
+  async sendText(text, model, effort) {
     if (!this.threadId) await this.start()
     const params = {
       threadId: this.threadId,
@@ -165,6 +165,7 @@ class StandaloneChat {
       sandboxPolicy: { type: 'readOnly' },
     }
     if (model) params.model = model
+    if (effort) params.effort = effort
     this.busy = true
     try {
       const res = await this.call('turn/start', params, 60000)

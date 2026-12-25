@@ -36,12 +36,12 @@ function relativeTime(secondsOrMs) {
   return `${Math.floor(diff / 86400)}天`
 }
 
-function ModelEffortPicker({ roleLabel, modelValue, effortValue, modelOptions, effortOptions, open, onToggle, onClose, onModelChange, onEffortChange }) {
+function ModelEffortPicker({ roleLabel, bare = false, modelValue, effortValue, modelOptions, effortOptions, open, onToggle, onClose, onModelChange, onEffortChange }) {
   const effortsWithDefault = ['', ...effortOptions.filter((e) => e)]
   return (
     <div className="mp-wrap" onMouseLeave={() => open && onClose()}>
       <button className={`mp-trigger ${open ? 'active' : ''}`} onClick={(e) => { e.stopPropagation(); onToggle() }} title={`${roleLabel} 模型与推理等级设置`}>
-        <span className="mp-trigger-text">{roleLabel} · {modelValue || '选择'}</span>
+        <span className="mp-trigger-text">{bare ? (modelValue || '选择') : `${roleLabel} · ${modelValue || '选择'}`}</span>
         <span className="mp-caret">▾</span>
       </button>
       {open && (
@@ -362,6 +362,7 @@ export default function App() {
   const [chatMessages, setChatMessages] = useState([])
   const [chatModels, setChatModels] = useState([])
   const [chatModel, setChatModel] = useState('')
+  const [chatEffort, setChatEffort] = useState('')
   const [chatBusy, setChatBusy] = useState(false)
   const [launchScreen, setLaunchScreen] = useState(false)
   const [launchWorkspace, setLaunchWorkspace] = useState('__none__')
@@ -818,7 +819,7 @@ export default function App() {
       setChatBusy(true)
       setLaunchScreen(false)
       setStandalone(true)
-      const res = await window.saDesktop.chatSend({ text, model })
+      const res = await window.saDesktop.chatSend({ text, model, effort: chatEffort })
       if (res && !res.ok) {
         setChatBusy(false)
         setChatMessages((prev) => [...prev, { role: 'error', text: res.error || '发送失败' }])
@@ -893,7 +894,7 @@ export default function App() {
     setChatMessages((prev) => [...prev, { role: 'user', text }])
     setInputText('')
     setChatBusy(true)
-    const d = await window.saDesktop.chatSend({ text, model: chatModel })
+    const d = await window.saDesktop.chatSend({ text, model: chatModel, effort: chatEffort })
     if (d && !d.ok) {
       setChatBusy(false)
       setChatMessages((prev) => [...prev, { role: 'error', text: d.error || '发送失败' }])
@@ -1348,26 +1349,34 @@ export default function App() {
                           <span className="launch-mode-hint">{launchWorkspace === '__none__' ? '不在项目中工作 · 单模型对话' : `项目 · ${projectName(launchWorkspace)}`}</span>
                         </div>
                         <div className="comp-bar-right">
-                          <div className="mp-wrap">
-                            <button className={`mp-trigger ${openModelMenu === 'launch' ? 'active' : ''}`} title="选择模型" onClick={() => setOpenModelMenu(openModelMenu === 'launch' ? null : 'launch')}>
-                              <span className="mp-trigger-text">{launchWorkspace === '__none__' ? (chatModel || modelOptions[0] || '选择模型') : (stateData.models.router || modelOptions[0])}</span>
-                              <span className="mp-caret">▾</span>
-                            </button>
-                            {openModelMenu === 'launch' && (
-                              <div className="mp-pop" style={{ bottom: 38 }}>
-                                {modelOptions.map((m) => (
-                                  <button key={m} className={`mp-opt ${m === (launchWorkspace === '__none__' ? (chatModel || modelOptions[0]) : stateData.models.router) ? 'sel' : ''}`}
-                                    onClick={() => {
-                                      if (launchWorkspace === '__none__') setChatModel(m)
-                                      else if (stateData.models.router !== m) handleModelChange('router', m)
-                                      setOpenModelMenu(null)
-                                    }}>
-                                    <span>{m}</span>
-                                  </button>
-                                ))}
-                              </div>
-                            )}
-                          </div>
+                          {launchWorkspace === '__none__' ? (
+                            <ModelEffortPicker
+                              bare
+                              roleLabel="对话"
+                              modelValue={chatModel || modelOptions[0] || ''}
+                              effortValue={chatEffort}
+                              modelOptions={modelOptions}
+                              effortOptions={effortOptions}
+                              open={openModelMenu === 'launch'}
+                              onToggle={() => setOpenModelMenu(openModelMenu === 'launch' ? null : 'launch')}
+                              onClose={() => setOpenModelMenu(null)}
+                              onModelChange={(m) => setChatModel(m)}
+                              onEffortChange={(ef) => setChatEffort(ef)}
+                            />
+                          ) : (
+                            <ModelEffortPicker
+                              roleLabel="router"
+                              modelValue={stateData.models.router}
+                              effortValue={stateData.router_effort || ''}
+                              modelOptions={modelOptions}
+                              effortOptions={effortOptions}
+                              open={openModelMenu === 'launch-router'}
+                              onToggle={() => setOpenModelMenu(openModelMenu === 'launch-router' ? null : 'launch-router')}
+                              onClose={() => setOpenModelMenu(null)}
+                              onModelChange={(m) => handleModelChange('router', m)}
+                              onEffortChange={(ef) => handleEffortChange('router', ef)}
+                            />
+                          )}
                           <button className="circle-send" disabled={!inputText.trim() || sending || chatBusy} title="发送（Enter）" onClick={sendFromLaunch}>↑</button>
                         </div>
                       </div>
@@ -1403,18 +1412,19 @@ export default function App() {
                       <div className="comp-bar">
                         <div className="comp-bar-left"><span className="comp-status-inline"><i /> 不在项目中工作</span></div>
                         <div className="comp-bar-right">
-                          <button className="mp-trigger" title="切换对话模型" onClick={() => setOpenModelMenu(openModelMenu === 'chat' ? null : 'chat')}>
-                            <span className="mp-trigger-text">{chatModel || '选择模型'}</span><span className="mp-caret">▾</span>
-                          </button>
-                          {openModelMenu === 'chat' && (
-                            <div className="mp-pop chat-model-pop">
-                              {chatModels.map((m) => (
-                                <button key={m} className={`mp-opt ${m === chatModel ? 'sel' : ''}`} onClick={() => { setChatModel(m); setOpenModelMenu(null) }}>
-                                  <span>{m}</span>{m === chatModel && <b className="chk">✓</b>}
-                                </button>
-                              ))}
-                            </div>
-                          )}
+                          <ModelEffortPicker
+                            bare
+                            roleLabel="对话"
+                            modelValue={chatModel || chatModels[0] || ''}
+                            effortValue={chatEffort}
+                            modelOptions={chatModels.length ? chatModels : modelOptions}
+                            effortOptions={effortOptions.length ? effortOptions : ['low', 'medium', 'high', 'xhigh']}
+                            open={openModelMenu === 'chat'}
+                            onToggle={() => setOpenModelMenu(openModelMenu === 'chat' ? null : 'chat')}
+                            onClose={() => setOpenModelMenu(null)}
+                            onModelChange={(m) => setChatModel(m)}
+                            onEffortChange={(ef) => setChatEffort(ef)}
+                          />
                           <button className="mp-trigger" title="退出独立对话，返回项目工作区" onClick={exitStandalone}>项目工作区</button>
                           {chatBusy ? (
                             <button className="circle-send stop-circle" title="停止" onClick={stopStandalone}><span className="stop-square" /></button>

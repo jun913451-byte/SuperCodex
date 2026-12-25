@@ -422,8 +422,8 @@ Start-Sleep -Milliseconds 150
     try { return await getStandalone().start() }
     catch (e) { return { ok: false, error: e.message } }
   })
-  ipcMain.handle('chat-send', async (_e, { text, model }) => {
-    try { await getStandalone().sendText(text, model); return { ok: true } }
+  ipcMain.handle('chat-send', async (_e, { text, model, effort }) => {
+    try { await getStandalone().sendText(text, model, effort); return { ok: true } }
     catch (e) { return { ok: false, error: e.message } }
   })
   ipcMain.handle('chat-stop', async () => {
