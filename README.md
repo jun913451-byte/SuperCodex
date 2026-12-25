@@ -68,7 +68,7 @@
 | `SuperCodex.Setup.0.1.0.exe` | 安装版：向导安装、桌面/开始菜单快捷方式、可卸载，可在 Windows 搜索中直接搜到「SuperCodex」 |
 | `SuperCodex.Portable.0.1.0.exe` | 便携版：免安装，双击直接运行 |
 
-> **运行前提**：应用已内置完整 SuperAgent 后端（`backend/`），无需另外部署 `~/.superagent`；但本机仍需 **Python 3.10+** 与已配置模型的 **Codex CLI**（`app-server`）。首次启动会自动把内置 schema 与默认配置初始化到 `~/.superagent/`，只补缺、不覆盖已有配置。
+> **首次启动初始化向导**：第一次打开应用会进入四步向导——① 欢迎说明；② 运行环境检测（自动探测 **Python 3.10+**、**Codex CLI**、Node.js/npm，缺失时可一键用 winget / npm 安装）；③ 模型服务配置（沿用本机已有的 Codex `config.toml` + `.env`，或填写自己的 Base URL、API Key 与模型名，写入 `~/.codex/`）；④ 初始化后端（把内置 schema 与默认配置补到 `~/.superagent/`，只补缺、不覆盖已有配置，并启动当前工作区的 Python 后端做 `/api/health` 健康检查）。完成后记录 `setupDone`，之后启动直接进入工作台。
 
 ### 源码启动
 
@@ -108,10 +108,11 @@ SuperCodex/
 │   ├── gui_api.py      # 本地 HTTP API（状态/消息/队列/文件/Git）
 │   └── *.py, *.json    # store / outbox / policy_gate / bg_jobs / skill_manager / schema
 ├── electron/
-│   ├── main.cjs        # 多工作区后端生命周期、窗口、系统 IPC
+│   ├── main.cjs        # 多工作区后端生命周期、窗口、系统 IPC、向导 IPC
+│   ├── setup.cjs       # 首次启动向导：环境检测、依赖安装、模型服务配置、配置写入
 │   ├── chat.cjs        # 独立对话模式的 Codex app-server stdio 客户端
 │   └── preload.cjs     # window.saDesktop 安全桥接
-├── src/                # React 19 前端（App / Workbench / FilePreview / Workers / Tool）
+├── src/                # React 19 前端（App / Onboarding / Workbench / FilePreview / Workers / Tool）
 ├── assets/             # 应用图标与文档截图
 ├── electron-builder.yml
 └── 启动桌面版.cmd

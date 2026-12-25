@@ -9,25 +9,22 @@ const os = require('os')
 const net = require('net')
 const http = require('http')
 const { StandaloneChat } = require('./chat.cjs')
+const setup = require('./setup.cjs')
 
 // 后端随应用打包在 backend/ 目录，不依赖外部 .superagent 安装
 const UNPACKED_BACKEND = path.join(process.resourcesPath || path.join(__dirname, '..', '..'), 'app.asar.unpacked', 'backend')
 const BACKEND_DIR = fs.existsSync(UNPACKED_BACKEND) ? UNPACKED_BACKEND : path.join(__dirname, '..', 'backend')
 const SUPERAGENT_SCRIPT = path.join(BACKEND_DIR, 'superagent.py')
 const USER_AGENT_DIR = path.join(os.homedir(), '.superagent')
-const PYTHON_CANDIDATES = [
-  'C:\\Users\\Admin\\AppData\\Local\\Programs\\Python\\Python313\\python.exe',
-  'python3',
-  'python',
-]
 
-function resolvePython() {
-  for (const p of PYTHON_CANDIDATES) {
-    if (p === 'python' || p === 'python3' || fs.existsSync(p)) return p
-  }
-  return 'python'
+// Python 解释器由首次启动向导检测并记住，未记录时自动探测
+let pythonExe = ''
+function resolvePythonExe() {
+  if (pythonExe) return pythonExe
+  const found = setup.detectPython({ pythonPath: savedPythonPath })
+  pythonExe = found.found ? found.path : 'python'
+  return pythonExe
 }
-const PYTHON_EXE = resolvePython()
 
 // 首次启动时把内置 schema 与默认配置初始化到用户目录（只补缺，不覆盖用户已有配置）
 function ensureBackendAssets() {
@@ -53,6 +50,9 @@ function ensureBackendAssets() {
 let mainWindow = null
 let settingsPath = null
 let isQuitting = false
+let setupDone = false
+let savedPythonPath = ''
+let savedCodexPath = ''
 
 // 多工作区并存：每个项目目录一个独立的 Python 后端进程（独立端口，互不干扰）
 // key = projectPath (规范化小写比较用 keyOf)，value = { project, proc, port, status, logs: [], startedAt }
@@ -74,7 +74,9 @@ function getDefaultWorkspace() {
 
 function saveSettings() {
   try {
-    fs.writeFileSync(settingsPath, JSON.stringify({ workspaces, activeProject }, null, 2), 'utf8')
+    fs.writeFileSync(settingsPath, JSON.stringify({
+      workspaces, activeProject, setupDone, pythonPath: savedPythonPath, codexPath: savedCodexPath,
+    }, null, 2), 'utf8')
   } catch (_) {}
 }
 
@@ -85,6 +87,9 @@ function loadSettings() {
     const s = JSON.parse(fs.readFileSync(settingsPath, 'utf8'))
     if (Array.isArray(s.workspaces)) list = s.workspaces.filter((p) => typeof p === 'string' && fs.existsSync(p))
     if (s.activeProject && fs.existsSync(s.activeProject)) active = s.activeProject
+    if (typeof s.setupDone === 'boolean') setupDone = s.setupDone
+    if (typeof s.pythonPath === 'string') savedPythonPath = s.pythonPath
+    if (typeof s.codexPath === 'string') savedCodexPath = s.codexPath
   } catch (_) {}
   if (!list.length) list = [getDefaultWorkspace()]
   if (!active || !list.some((p) => keyOf(p) === keyOf(active))) active = list[0]
@@ -192,9 +197,10 @@ async function ensureBackendFor(projectPath) {
   backends.set(k, entry)
   broadcastState()
 
-  pushLog(entry, `[Main] 启动工作区后端: ${PYTHON_EXE} --project ${projectPath} --port ${port}`)
+  const pyExe = resolvePythonExe()
+  pushLog(entry, `[Main] 启动工作区后端: ${pyExe} --project ${projectPath} --port ${port}`)
   const proc = spawn(
-    PYTHON_EXE,
+    pyExe,
     [SUPERAGENT_SCRIPT, '--project', projectPath, '--serve', '--port', String(port)],
     {
       cwd: projectPath,
@@ -359,6 +365,73 @@ Start-Sleep -Milliseconds 150
   ensureBackendAssets()
   settingsPath = path.join(app.getPath('userData'), 'supercodex-settings.json')
   loadSettings()
+  if (savedCodexPath && fs.existsSync(savedCodexPath)) process.env.SUPERAGENT_CODEX_EXE = savedCodexPath
+
+  // 首次启动初始化向导
+  const sendSetupLog = (line) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('setup-log', line)
+  }
+  ipcMain.handle('setup-status', () => ({ ok: true, setupDone }))
+  ipcMain.handle('setup-detect', () => {
+    try {
+      const info = setup.detectAll({ pythonPath: savedPythonPath, codexPath: savedCodexPath })
+      return { ok: true, ...info }
+    } catch (e) {
+      return { ok: false, error: e.message }
+    }
+  })
+  ipcMain.handle('setup-install', async (_e, target) => {
+    try {
+      return await setup.installTool(target, sendSetupLog)
+    } catch (e) {
+      return { ok: false, error: e.message }
+    }
+  })
+  ipcMain.handle('setup-save-provider', (_e, payload) => {
+    try {
+      const config = setup.saveProviderConfig(payload || {})
+      return { ok: true, config }
+    } catch (e) {
+      return { ok: false, error: e.message }
+    }
+  })
+  ipcMain.handle('setup-use-existing', () => {
+    try {
+      const cfg = setup.detectCodexConfig()
+      if (!cfg.configured) return { ok: false, error: '未检测到完整的 Codex 配置（模型 / 服务商 / 密钥）' }
+      const r = setup.applyExistingConfig()
+      return { ok: true, config: r.config }
+    } catch (e) {
+      return { ok: false, error: e.message }
+    }
+  })
+  ipcMain.handle('setup-complete', async (_e, payload = {}) => {
+    try {
+      if (payload.pythonPath && fs.existsSync(payload.pythonPath)) {
+        savedPythonPath = payload.pythonPath
+        pythonExe = payload.pythonPath
+      }
+      if (payload.codexPath && fs.existsSync(payload.codexPath)) {
+        savedCodexPath = payload.codexPath
+        process.env.SUPERAGENT_CODEX_EXE = payload.codexPath
+      }
+      if (payload.mode === 'existing') setup.applyExistingConfig()
+      ensureBackendAssets()
+      const entry = await ensureBackendFor(activeProject)
+      if (!entry || entry.status !== 'ready') {
+        return {
+          ok: false,
+          error: '后端未能通过健康检查',
+          logs: ((entry && entry.logs) || []).slice(-30).join('\n') || '后端启动失败',
+        }
+      }
+      setupDone = true
+      saveSettings()
+      return { ok: true, port: entry.port }
+    } catch (e) {
+      return { ok: false, error: e.message }
+    }
+  })
 
   ipcMain.handle('get-workspaces', () => buildWorkspacesPayload())
   ipcMain.handle('add-workspace', async () => {
@@ -443,7 +516,7 @@ Start-Sleep -Milliseconds 150
   })
 
   createWindow()
-  ensureBackendFor(activeProject)
+  if (setupDone) ensureBackendFor(activeProject)
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -460,4 +533,3 @@ app.on('before-quit', () => {
 app.on('window-all-closed', () => {
   app.quit()
 })
-

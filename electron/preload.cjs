@@ -27,4 +27,15 @@ contextBridge.exposeInMainWorld('saDesktop', {
     ipcRenderer.on('workspaces-changed', listener)
     return () => ipcRenderer.removeListener('workspaces-changed', listener)
   },
+  getSetupStatus: () => ipcRenderer.invoke('setup-status'),
+  setupDetect: () => ipcRenderer.invoke('setup-detect'),
+  setupInstall: (target) => ipcRenderer.invoke('setup-install', target),
+  setupSaveProvider: (payload) => ipcRenderer.invoke('setup-save-provider', payload),
+  setupUseExisting: () => ipcRenderer.invoke('setup-use-existing'),
+  setupComplete: (payload) => ipcRenderer.invoke('setup-complete', payload),
+  onSetupLog: (cb) => {
+    const listener = (_evt, line) => cb(line)
+    ipcRenderer.on('setup-log', listener)
+    return () => ipcRenderer.removeListener('setup-log', listener)
+  },
 })

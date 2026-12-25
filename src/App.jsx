@@ -3,6 +3,7 @@ import { observeUpdates } from './updates'
 import { Tool } from './Tool'
 import { copyText } from './copyText'
 import Workbench from './Workbench'
+import Onboarding from './Onboarding'
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import ReactMarkdown from 'react-markdown'
 
@@ -276,6 +277,7 @@ function isFileLikeText(s) {
 
 export default function App() {
   const [wsData, setWsData] = useState({ activeProject: '', workspaces: [] })
+  const [setupState, setSetupState] = useState('checking') // checking | needed | done
   const [stateData, setStateData] = useState(DEFAULT_STATE)
   const [chatMap, setChatMap] = useState({})
   const [inputText, setInputText] = useState('')
@@ -392,6 +394,11 @@ export default function App() {
   useEffect(() => {
     const api = window.saDesktop
     if (!api) return
+    if (api.getSetupStatus) {
+      api.getSetupStatus().then((r) => setSetupState(r && r.setupDone ? 'done' : 'needed')).catch(() => setSetupState('done'))
+    } else {
+      setSetupState('done')
+    }
     const offChat = api.onChatEvent && api.onChatEvent((ev) => {
       if (ev.type === 'delta') {
         setChatMessages((prev) => {
@@ -1176,6 +1183,14 @@ export default function App() {
   )
 
   return (
+    setupState === 'checking' ? (
+      <div className="ob-boot" />
+    ) : setupState === 'needed' ? (
+      <Onboarding onDone={async () => {
+        setSetupState('done')
+        try { const d = await window.saDesktop.getWorkspaces(); setWsData(d) } catch (_) {}
+      }} />
+    ) : (
     <div className="app-root" data-theme={theme}>
       <div className="dsh-shell">
         {/* 左侧工作区栏 */}
@@ -1801,5 +1816,6 @@ export default function App() {
 
       {toast && <div className={`toast ${toast.kind}`}>{toast.text}</div>}
     </div>
+    )
   )
 }
