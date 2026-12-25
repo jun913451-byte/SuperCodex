@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "reply": {
+      "type": "string",
+      "description": "本轮要对用户说的话（进度说明、交付总结或门禁说明）。"
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["new", "continue"],
+            "description": "new=新开一个工单；continue=给已有工单追加或返工（运行中则 steer）。"
+          },
+          "worker_id": {
+            "type": "string",
+            "description": "action=continue 时填工单编号；new 时留空字符串。"
+          },
+          "title": {
+            "type": "string",
+            "description": "new 时填简短任务标题；continue 时留空字符串。"
+          },
+          "instruction": {
+            "type": "string",
+            "description": "具体任务要求与验收标准。"
+          },
+          "scope": {
+            "type": "string",
+            "description": "本工单授权业务范围文字描述。continue 时填空字符串沿用原 Mandate 范围。"
+          }
+        },
+        "required": ["action", "worker_id", "title", "instruction", "scope"]
+      }
+    },
+    "memory": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "跨任务长期记忆候选（当前记忆功能默认暂停时可返回空数组 []）。"
+    },
+    "read_requests": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "链式召回请求：填对象ID列表（r-开头=汇报全文、t-编号=工单对象、d-开头=历史决策记录、in-开头=历史用户输入）或 \"search:关键词\" 检索历史对象。系统会取回对象内容与下一跳关联ID自动发给你，支持连续多跳追溯。不需要时返回空数组 []。"
+    }
+  },
+  "required": ["reply", "tasks", "memory", "read_requests"]
+}

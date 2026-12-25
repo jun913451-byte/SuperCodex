@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "rule_assessments": {
+      "type": "array",
+      "description": "对每一条启用规则给出是否匹配的判断，一条启用规则对应一项，不多不少。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rule_id": { "type": "string" },
+          "matched": { "type": "boolean" },
+          "reason": { "type": "string" }
+        },
+        "required": ["rule_id", "matched", "reason"]
+      }
+    },
+    "project_targeted": {
+      "type": "boolean",
+      "description": "讨论/上下文是否明确指向当前这个项目（而非泛泛聊天或别的产品）。"
+    },
+    "intent_clear": {
+      "type": "boolean",
+      "description": "是否存在明确的实施变更意图（而非假想偏好、疑问、抱怨或未决讨论）。"
+    },
+    "direction_settled": {
+      "type": "boolean",
+      "description": "修改目标与方向是否已明确到可以做一次小范围落地修改（而非存在多个未决方案）。"
+    },
+    "decision": {
+      "type": "string",
+      "enum": ["accept", "ignore"],
+      "description": "综合研判结论：只有意图明确、方向确定、且命中启用规则时才 accept，拿不准一律 ignore。"
+    },
+    "reason": {
+      "type": "string",
+      "description": "一句简短的事实依据说明。"
+    }
+  },
+  "required": ["rule_assessments", "project_targeted", "intent_clear", "direction_settled", "decision", "reason"]
+}

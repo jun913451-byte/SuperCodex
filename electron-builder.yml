@@ -8,11 +8,15 @@ directories:
 # 主进程与 preload 仅使用 Node 内置模块，无需携带 node_modules
 files:
   - electron/**/*
+  - backend/**/*
   - dist/**/*
   - assets/icon.ico
   - assets/icon.png
   - package.json
   - "!node_modules/**/*"
+
+asarUnpack:
+  - backend/**/*
 
 extraMetadata:
   main: electron/main.cjs

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "mode": "auto",
+  "rules": [
+    {
+      "id": "web-dev",
+      "name": "本地网页与前端功能开发",
+      "enabled": true,
+      "pattern": "(网页|前端|页面|组件|样式|css|html|tsx|jsx|vue|react|ui|页面样式|按钮|布局)"
+    },
+    {
+      "id": "bugfix-test",
+      "name": "缺陷修复与测试验证",
+      "enabled": true,
+      "pattern": "(修复|bug|报错|测试|test|fix|验证|回归)"
+    },
+    {
+      "id": "refactor-doc",
+      "name": "小范围重构与文档整理",
+      "enabled": false,
+      "pattern": "(重构|refactor|文档|readme|注释|清理)"
+    }
+  ],
+  "gate_enabled": false,
+  "assess_enabled": false
+}

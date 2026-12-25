@@ -13,6 +13,15 @@ contextBridge.exposeInMainWorld('saDesktop', {
   quitApp: () => ipcRenderer.invoke('quit-app'),
   startSystemDictation: () => ipcRenderer.invoke('start-system-dictation'),
   openExternalUrl: (url) => ipcRenderer.invoke('open-external-url', url),
+  chatStart: () => ipcRenderer.invoke('chat-start'),
+  chatSend: (payload) => ipcRenderer.invoke('chat-send', payload),
+  chatStop: () => ipcRenderer.invoke('chat-stop'),
+  chatExit: () => ipcRenderer.send('chat-exit'),
+  onChatEvent: (cb) => {
+    const listener = (_evt, data) => cb(data)
+    ipcRenderer.on('chat-event', listener)
+    return () => ipcRenderer.removeListener('chat-event', listener)
+  },
   onWorkspacesChanged: (cb) => {
     const listener = (_evt, data) => cb(data)
     ipcRenderer.on('workspaces-changed', listener)

@@ -1,0 +1,56 @@
+/* 本次 UI 重构：Toast 居中偏下、极简欢迎页、项目选择弹窗、独立对话 */
+
+.toast {
+  position: fixed; left: 50%; right: auto; bottom: 150px; transform: translateX(-50%);
+  max-width: min(420px, 82vw); padding: 9px 16px; border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.1); border-left: none;
+  background: #3a3d47; color: #f2f3f8; font-size: 13px; text-align: center;
+  box-shadow: 0 8px 28px rgba(0,0,0,.35); animation: toast-in-center 180ms ease-out;
+}
+[data-theme='light'] .toast { background: #2b2f3a; color: #f5f6fa; }
+.toast.error { border-left: none; color: #ff9ba4; }
+@keyframes toast-in-center {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* 图8 风格极简欢迎页：居中图标 + 一行标题 */
+.minimal-hero { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.minimal-hero-logo { width: 58px; height: 58px; border-radius: 14px; object-fit: cover; box-shadow: 0 6px 22px rgba(0,0,0,.25); }
+.minimal-hero-title { font-size: 22px; font-weight: 650; letter-spacing: -.3px; color: var(--text); display: flex; align-items: center; gap: 10px; }
+.minimal-hero-tag {
+  font-size: 11px; font-weight: 500; letter-spacing: 0; padding: 3px 8px; border-radius: 6px;
+  background: var(--soft); color: var(--accent); border: 1px solid var(--border);
+}
+.standalone-scroll { display: flex; flex-direction: column; }
+.standalone-scroll:has(.minimal-hero) { display: flex; }
+.chat-model-pop { bottom: auto; top: 38px; right: 0; width: 220px; max-height: 300px; overflow-y: auto; }
+
+/* 项目选择弹窗：图8 简洁卡片 + 图9 三个选项 */
+.picker-mask {
+  position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.55); backdrop-filter: blur(3px);
+}
+.picker-card {
+  width: min(420px, 90vw); padding: 28px 24px 22px; border-radius: 18px;
+  background: #202228; color: #eff0f5; border: 1px solid rgba(255,255,255,.09);
+  box-shadow: 0 24px 70px rgba(0,0,0,.5); text-align: center;
+}
+[data-theme='light'] .picker-card { background: #fff; color: #202431; border-color: var(--border); }
+.picker-logo { width: 52px; height: 52px; border-radius: 13px; object-fit: cover; }
+.picker-title { margin-top: 12px; font-size: 21px; font-weight: 650; }
+.picker-sub { margin-top: 4px; font-size: 12.5px; color: #9a9eaa; }
+.picker-options { margin-top: 20px; display: flex; flex-direction: column; gap: 6px; }
+.picker-opt {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; text-align: left;
+  border: 1px solid transparent; border-radius: 10px; background: rgba(255,255,255,.05);
+  color: inherit; font-size: 13.5px; cursor: pointer; transition: background 120ms ease, border-color 120ms ease;
+}
+[data-theme='light'] .picker-opt { background: #f5f6f9; }
+.picker-opt:hover { background: rgba(255,255,255,.11); border-color: rgba(255,255,255,.12); }
+.picker-opt.selected { background: rgba(91,124,250,.18); border-color: rgba(91,124,250,.45); }
+.picker-ic { width: 20px; text-align: center; font-size: 14px; color: #b8bcc8; flex-shrink: 0; }
+.picker-check { margin-left: auto; font-size: 14px; color: var(--accent); }
+.picker-project-list { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.09); max-height: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+.picker-project { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: none; border-radius: 8px; background: transparent; color: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.picker-project:hover { background: rgba(255,255,255,.08); }

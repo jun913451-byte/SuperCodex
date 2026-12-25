@@ -1,25 +1,54 @@
 delete process.env.ELECTRON_RUN_AS_NODE
 const { app, BrowserWindow, ipcMain, dialog, shell, session } = require('electron')
+// 让 Windows 开始菜单 / 搜索把便携版与安装版识别为同一个应用
+app.setAppUserModelId('com.supercodex.desktop')
 const { spawn, execSync } = require('child_process')
 const path = require('path')
 const fs = require('fs')
 const os = require('os')
 const net = require('net')
 const http = require('http')
+const { StandaloneChat } = require('./chat.cjs')
 
-const SUPERAGENT_SCRIPT = 'C:\\Users\\Admin\\.superagent\\superagent.py'
+// 后端随应用打包在 backend/ 目录，不依赖外部 .superagent 安装
+const UNPACKED_BACKEND = path.join(process.resourcesPath || path.join(__dirname, '..', '..'), 'app.asar.unpacked', 'backend')
+const BACKEND_DIR = fs.existsSync(UNPACKED_BACKEND) ? UNPACKED_BACKEND : path.join(__dirname, '..', 'backend')
+const SUPERAGENT_SCRIPT = path.join(BACKEND_DIR, 'superagent.py')
+const USER_AGENT_DIR = path.join(os.homedir(), '.superagent')
 const PYTHON_CANDIDATES = [
   'C:\\Users\\Admin\\AppData\\Local\\Programs\\Python\\Python313\\python.exe',
+  'python3',
   'python',
 ]
 
 function resolvePython() {
   for (const p of PYTHON_CANDIDATES) {
-    if (p === 'python' || fs.existsSync(p)) return p
+    if (p === 'python' || p === 'python3' || fs.existsSync(p)) return p
   }
   return 'python'
 }
 const PYTHON_EXE = resolvePython()
+
+// 首次启动时把内置 schema 与默认配置初始化到用户目录（只补缺，不覆盖用户已有配置）
+function ensureBackendAssets() {
+  try {
+    fs.mkdirSync(USER_AGENT_DIR, { recursive: true })
+    const pairs = [
+      ['router_schema.json', 'router_schema.json'],
+      ['assess_schema.json', 'assess_schema.json'],
+      ['wd_schema.json', 'wd_schema.json'],
+      ['config.default.json', 'config.json'],
+      ['policy.default.json', 'policy.json'],
+    ]
+    for (const [srcName, dstName] of pairs) {
+      const src = path.join(BACKEND_DIR, srcName)
+      const dst = path.join(USER_AGENT_DIR, dstName)
+      if (fs.existsSync(src) && !fs.existsSync(dst)) fs.copyFileSync(src, dst)
+    }
+  } catch (e) {
+    console.error('[Main] 初始化后端资源失败:', e)
+  }
+}
 
 let mainWindow = null
 let settingsPath = null
@@ -147,6 +176,7 @@ async function stopBackendFor(projectPath) {
 }
 
 async function ensureBackendFor(projectPath) {
+  ensureBackendAssets()
   const k = keyOf(projectPath)
   const existing = backends.get(k)
   if (existing && (existing.status === 'ready' || existing.status === 'starting')) {
@@ -326,11 +356,13 @@ Start-Sleep -Milliseconds 150
     }
   })
 
+  ensureBackendAssets()
   settingsPath = path.join(app.getPath('userData'), 'supercodex-settings.json')
   loadSettings()
 
   ipcMain.handle('get-workspaces', () => buildWorkspacesPayload())
   ipcMain.handle('add-workspace', async () => {
+    if (standalone) { await standalone.stop(); standalone = null }
     const res = await dialog.showOpenDialog(mainWindow, {
       title: '添加一个项目到工作区',
       defaultPath: activeProject || os.homedir(),
@@ -347,6 +379,7 @@ Start-Sleep -Milliseconds 150
     return buildWorkspacesPayload()
   })
   ipcMain.handle('select-workspace', async (_e, projectPath) => {
+    if (standalone) { await standalone.stop(); standalone = null }
     if (projectPath && fs.existsSync(projectPath)) {
       activeProject = path.resolve(projectPath)
       saveSettings()
@@ -375,6 +408,36 @@ Start-Sleep -Milliseconds 150
   ipcMain.handle('open-folder', async (_e, projectPath) => {
     await shell.openPath(path.resolve(projectPath))
   })
+  // 独立对话模式（不在项目中工作）：不启动 SuperAgent 后端，直连 Codex app-server 单模型聊天
+  let standalone = null
+  const getStandalone = () => {
+    if (!standalone) {
+      standalone = new StandaloneChat((ev) => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('chat-event', ev)
+      })
+    }
+    return standalone
+  }
+  ipcMain.handle('chat-start', async () => {
+    try { return await getStandalone().start() }
+    catch (e) { return { ok: false, error: e.message } }
+  })
+  ipcMain.handle('chat-send', async (_e, { text, model }) => {
+    try { await getStandalone().sendText(text, model); return { ok: true } }
+    catch (e) { return { ok: false, error: e.message } }
+  })
+  ipcMain.handle('chat-stop', async () => {
+    if (standalone) await standalone.stop()
+    return { ok: true }
+  })
+  ipcMain.on('chat-exit', async () => {
+    if (standalone) await standalone.stop()
+    standalone = null
+  })
+  // 进入任何工作区时退出独立对话会话
+  const origSelect = ipcMain.handle
+  app.on('before-quit', () => { if (standalone) standalone.stop() })
+
   ipcMain.handle('quit-app', () => {
     app.quit()
   })

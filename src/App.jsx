@@ -357,6 +357,14 @@ export default function App() {
   const [availableModels, setAvailableModels] = useState([])
   const [effortOptions, setEffortOptions] = useState([])
   const [wsTimestamps, setWsTimestamps] = useState({})
+  // 独立对话模式（不在项目中工作）与项目选择弹窗
+  const [standalone, setStandalone] = useState(false)
+  const [chatMessages, setChatMessages] = useState([])
+  const [chatModels, setChatModels] = useState([])
+  const [chatModel, setChatModel] = useState('')
+  const [chatBusy, setChatBusy] = useState(false)
+  const [projectPickerOpen, setProjectPickerOpen] = useState(false)
+  const [pickerListOpen, setPickerListOpen] = useState(false)
 
   // 输入框内 / 触发技能菜单
   const [allSkills, setAllSkills] = useState([])
@@ -380,9 +388,30 @@ export default function App() {
   useEffect(() => {
     const api = window.saDesktop
     if (!api) return
+    const offChat = api.onChatEvent && api.onChatEvent((ev) => {
+      if (ev.type === 'delta') {
+        setChatMessages((prev) => {
+          const next = [...prev]
+          const last = next[next.length - 1]
+          if (last && last.role === 'assistant' && last.streaming) {
+            next[next.length - 1] = { ...last, text: ev.text }
+          } else {
+            next.push({ role: 'assistant', text: ev.text, streaming: true })
+          }
+          return next
+        })
+      } else if (ev.type === 'done') {
+        setChatBusy(false)
+        setChatMessages((prev) => prev.map((m, i) => (i === prev.length - 1 && m.role === 'assistant' ? { ...m, streaming: false } : m)))
+      } else if (ev.type === 'error') {
+        setChatBusy(false)
+        setChatMessages((prev) => [...prev, { role: 'error', text: ev.message }])
+        showToast(ev.message, 'error')
+      }
+    })
     api.getWorkspaces().then(setWsData)
     const off = api.onWorkspacesChanged((d) => setWsData(d))
-    return off
+    return () => { off(); offChat && offChat() }
   }, [])
 
   const activeWs = wsData.workspaces.find((w) => w.project === wsData.activeProject) || wsData.workspaces[0]
@@ -730,6 +759,46 @@ export default function App() {
     } catch (err) { showToast('无法选择文件：' + err.message, 'error') }
   }
 
+  // 独立对话（不在项目中工作）：直连 Codex，不启动 SuperAgent 后端
+  const startStandalone = async () => {
+    setProjectPickerOpen(false)
+    const d = await window.saDesktop.chatStart()
+    if (d && d.ok) {
+      setStandalone(true)
+      setChatMessages([])
+      setChatModels(d.models || [])
+      setChatModel(d.models?.[0] || '')
+      setRightOpen(false)
+    } else {
+      showToast('独立对话启动失败：' + ((d && d.error) || '找不到 Codex'), 'error')
+    }
+  }
+
+  const exitStandalone = () => {
+    window.saDesktop.chatExit && window.saDesktop.chatExit()
+    setStandalone(false)
+    setChatBusy(false)
+    setChatMessages([])
+  }
+
+  const sendStandalone = async () => {
+    const text = inputText.trim()
+    if (!text || chatBusy || !standalone) return
+    setChatMessages((prev) => [...prev, { role: 'user', text }])
+    setInputText('')
+    setChatBusy(true)
+    const d = await window.saDesktop.chatSend({ text, model: chatModel })
+    if (d && !d.ok) {
+      setChatBusy(false)
+      setChatMessages((prev) => [...prev, { role: 'error', text: d.error || '发送失败' }])
+    }
+  }
+
+  const stopStandalone = async () => {
+    await window.saDesktop.chatStop && window.saDesktop.chatStop()
+    setChatBusy(false)
+  }
+
   const sendMessage = async (mode = 'queue') => {
     let rawInput = inputText.trim()
     const hasAnns = annotations.length > 0
@@ -1018,7 +1087,7 @@ export default function App() {
             <div className="ws-header-icons">
               <button className={`icon-btn ${searchOpen ? 'on' : ''}`} title="搜索项目" onClick={() => { setSearchOpen(!searchOpen); setSearchText('') }}>🔍</button>
               <button className="icon-btn" title={theme === 'dark' ? '切换浅色主题' : '切换深色主题'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>🌙</button>
-              <button className="icon-btn" title="添加项目到工作区" onClick={() => window.saDesktop && window.saDesktop.addWorkspace()}>＋</button>
+              <button className="icon-btn" title="添加项目到工作区" onClick={() => setProjectPickerOpen(true)}>＋</button>
             </div>
           </div>
 
@@ -1065,8 +1134,6 @@ export default function App() {
         {/* 中间主区 */}
         <div className="main-region">
           <header className="topbar">
-            {activeWs && <span className="cur-proj-badge" title={activeWs.project}>当前项目：{projectName(activeWs.project)}</span>}
-
             {/* 右上角只保留一个面板开关图标（图三形式） */}
             <div className="topbar-panel-toggle">
               <button className={`panel-toggle-btn ${rightOpen ? 'open' : ''}`} aria-expanded={rightOpen} aria-label={rightOpen ? '收起右侧工人面板' : '展开右侧工人面板'} title={rightOpen ? '收起右侧工人面板' : '展开右侧工人面板'} onClick={() => setRightOpen(!rightOpen)}>
@@ -1080,7 +1147,59 @@ export default function App() {
 
           <div className="center-and-right">
             <main className="chat-area">
-              {!baseUrl ? (
+              {standalone ? (
+                <>
+                  <div className="messages-scroll standalone-scroll">
+                    {chatMessages.length === 0 ? (
+                      <div className="welcome-hero minimal-hero">
+                        <img src="./icon.png" alt="" className="minimal-hero-logo" />
+                        <div className="minimal-hero-title">SuperCodex <span className="minimal-hero-tag">独立对话</span></div>
+                      </div>
+                    ) : (
+                      <div className="msg-column">
+                        {chatMessages.map((m, i) => (
+                          <div className={`msg-row ${m.role === 'user' ? 'user' : 'assistant'}`} key={i}>
+                            <div className={`msg-bubble ${m.role === 'user' ? 'user-bubble' : m.role === 'error' ? 'attention-card' : 'assistant-bubble'}`}>
+                              <div className="md-body"><ReactMarkdown components={mdComponents} urlTransform={passthroughUrl}>{m.text}</ReactMarkdown></div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div ref={msgsEndRef} />
+                  </div>
+                  <div className="composer-wrap">
+                    <div className="composer">
+                      <textarea className="composer-input" rows={3} placeholder="和 Codex 聊聊…（不在项目中工作）" value={inputText}
+                        onChange={(e) => setInputText(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendStandalone() } }} />
+                      <div className="comp-bar">
+                        <div className="comp-bar-left"><span className="comp-status-inline"><i /> 不在项目中工作</span></div>
+                        <div className="comp-bar-right">
+                          <button className="mp-trigger" title="切换对话模型" onClick={() => setOpenModelMenu(openModelMenu === 'chat' ? null : 'chat')}>
+                            <span className="mp-trigger-text">{chatModel || '选择模型'}</span><span className="mp-caret">▾</span>
+                          </button>
+                          {openModelMenu === 'chat' && (
+                            <div className="mp-pop chat-model-pop">
+                              {chatModels.map((m) => (
+                                <button key={m} className={`mp-opt ${m === chatModel ? 'sel' : ''}`} onClick={() => { setChatModel(m); setOpenModelMenu(null) }}>
+                                  <span>{m}</span>{m === chatModel && <b className="chk">✓</b>}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          <button className="mp-trigger" title="退出独立对话，返回项目工作区" onClick={exitStandalone}>项目工作区</button>
+                          {chatBusy ? (
+                            <button className="circle-send stop-circle" title="停止" onClick={stopStandalone}><span className="stop-square" /></button>
+                          ) : (
+                            <button className="circle-send" disabled={!inputText.trim()} title="发送（Enter）" onClick={sendStandalone}>↑</button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              ) : !baseUrl ? (
                 <div className="center-state">
                   <div className={`big-spinner ${activeWs?.status === 'error' ? 'error' : ''}`} />
                   <h2>{activeWs?.status === 'error' ? '后端启动异常' : `正在进入项目「${projectName(activeWs?.project)}」…`}</h2>
@@ -1091,29 +1210,11 @@ export default function App() {
                 </div>
               ) : (
                 <>
-                  <div className="conv-title-bar">
-                    <div className="conv-title-text" title={stateData.first_prompt || ''}>{titleText}</div>
-                    <div className="conv-title-sub">该项目唯一 SuperAgent · 持续记忆对话</div>
-                  </div>
-
                   <div className="messages-scroll" ref={messagesRef} onMouseUp={handleMsgMouseUp}>
                     {timeline.length === 0 ? (
-                      <div className="welcome-hero">
-                        <div className="hero-badge">SuperCodex · 长期主会话</div>
-                        <h1>{projectName(wsData.activeProject)} 的 SuperAgent</h1>
-                        <p className="hero-sub">
-                          直接打字 <b>Enter</b> 排队发送，<b>Ctrl+Enter</b> 立即插话纠偏。<br />
-                          在输入框里敲 <b>/</b> 可搜索并加载技能（Skills）。
-                        </p>
-                        <div className="suggestion-cards">
-                          {[
-                            '帮我做一个简洁好看的本地待办事项网页（HTML单文件）',
-                            '查看当前目录里有什么文件并介绍一下',
-                            '帮我写一个Python小工具脚本并测试运行它',
-                          ].map((s) => (
-                            <button key={s} className="sugg-card" onClick={() => { setInputText(s); if (inputRef.current) inputRef.current.focus() }}>{s}</button>
-                          ))}
-                        </div>
+                      <div className="welcome-hero minimal-hero">
+                        <img src="./icon.png" alt="" className="minimal-hero-logo" />
+                        <div className="minimal-hero-title">SuperCodex <span className="minimal-hero-tag">长期主会话</span></div>
                       </div>
                     ) : (
                       <div className="msg-column">
@@ -1122,10 +1223,7 @@ export default function App() {
                             return (
                               <div className="msg-row user" key={m.key}>
                                 <div className="msg-bubble user-bubble">
-                                  <div className="msg-meta user-meta">
-                                    {m.mode === 'steer' && <span className="steer-tag">Steer 插话</span>}
-                                    <span>我</span>
-                                  </div>
+                                  {m.mode === 'steer' && <div className="msg-meta user-meta"><span className="steer-tag">Steer 插话</span></div>}
                                   {!!m.files?.length && <div className="material-summary">附带文件：{m.files.join('、')}</div>}
                                   {m.quote && (
                                     <div className="bubble-quote">
@@ -1166,7 +1264,6 @@ export default function App() {
                           return (
                             <div className="msg-row assistant" key={m.key}>
                               <div className="msg-bubble assistant-bubble">
-                                <div className="msg-meta">SuperAgent · Astra</div>
                                 <div className="md-body"><ReactMarkdown components={mdComponents} urlTransform={passthroughUrl}>{m.text}</ReactMarkdown></div>
                               </div>
                             </div>
@@ -1417,7 +1514,7 @@ export default function App() {
             </main>
 
             {/* 右侧工人与队列面板 */}
-            {baseUrl && (
+            {!standalone && baseUrl && (
               <Workbench key={activeKey + baseUrl} ref={bench} {...{baseUrl, rightOpen, leftOpen, setLeftOpen, showToast, mdComponents, passthroughUrl, postAction}}
                 menuOpen={!!(ctxMenu || quotePop || slashOpen || menuFor || openModelMenu)} onOpenDefault={(path) => handleChatLinkOpen(path, true)}>
                 <div className="rp-tabs">
@@ -1490,6 +1587,39 @@ export default function App() {
               <span className="ctx-ic">{it.icon}</span><span>{it.label}</span>
             </button>
           ))}
+        </div>
+      )}
+
+      {projectPickerOpen && (
+        <div className="picker-mask" onClick={() => { setProjectPickerOpen(false); setPickerListOpen(false) }}>
+          <div className="picker-card" onClick={(e) => e.stopPropagation()}>
+            <img src="./icon.png" alt="" className="picker-logo" />
+            <div className="picker-title">SuperCodex</div>
+            <div className="picker-sub">选择工作模式</div>
+            <div className="picker-options">
+              <button className="picker-opt" onClick={async () => { setProjectPickerOpen(false); await window.saDesktop.addWorkspace() }}>
+                <span className="picker-ic">＋</span><span>新建项目</span>
+              </button>
+              <button className={`picker-opt ${standalone ? 'selected' : ''}`} onClick={startStandalone}>
+                <span className="picker-ic">×</span><span>不在项目中工作</span><span className="picker-check">{standalone ? '✓' : ''}</span>
+              </button>
+              <button className="picker-opt" onClick={() => setPickerListOpen(!pickerListOpen)}>
+                <span className="picker-ic">📁</span><span>选择项目</span><span className="picker-check">{pickerListOpen ? '▾' : ''}</span>
+              </button>
+            </div>
+            {pickerListOpen && (
+              <div className="picker-project-list">
+                {orderedWorkspaces.map((w) => (
+                  <button key={w.project} className="picker-project" onClick={() => { setProjectPickerOpen(false); setPickerListOpen(false); selectWorkspace(w.project) }}>
+                    <span className="ws-dot" />{projectName(w.project)}
+                  </button>
+                ))}
+                <button className="picker-project" onClick={async () => { setProjectPickerOpen(false); setPickerListOpen(false); await window.saDesktop.addWorkspace() }}>
+                  <span className="picker-ic">＋</span>选择其他目录…
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
 

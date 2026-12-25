@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "assessments": {
+      "type": "array",
+      "description": "对每个在跑工人的体检判断结果。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "worker_id": {
+            "type": "string",
+            "description": "工人编号（如 1）。"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": ["ok", "nudge", "stop"],
+            "description": "ok=有正常进展、方向正确，无需打扰；nudge=发现原地打转/低效/轻微偏离，需要发送纠偏建议；stop=陷入严重死循环或严重跑偏目标，需要打断当前轮。"
+          },
+          "advice": {
+            "type": "string",
+            "description": "verdict=nudge 时要发给工人的具体纠偏建议（写清应该换什么方法或回到什么目标）；stop 时写打断原因；ok 时填空字符串。"
+          }
+        },
+        "required": ["worker_id", "verdict", "advice"]
+      }
+    }
+  },
+  "required": ["assessments"]
+}
