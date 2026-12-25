@@ -363,8 +363,12 @@ export default function App() {
   const [chatModels, setChatModels] = useState([])
   const [chatModel, setChatModel] = useState('')
   const [chatBusy, setChatBusy] = useState(false)
-  const [projectPickerOpen, setProjectPickerOpen] = useState(false)
-  const [pickerListOpen, setPickerListOpen] = useState(false)
+  const [launchScreen, setLaunchScreen] = useState(false)
+  const [launchWorkspace, setLaunchWorkspace] = useState('__none__')
+  const [launchWsOpen, setLaunchWsOpen] = useState(false)
+  const [launchModeOpen, setLaunchModeOpen] = useState(false)
+  const [launchSearch, setLaunchSearch] = useState('')
+  const launchWsRef = useRef(null)
 
   // 输入框内 / 触发技能菜单
   const [allSkills, setAllSkills] = useState([])
@@ -760,6 +764,108 @@ export default function App() {
   }
 
   // 独立对话（不在项目中工作）：直连 Codex，不启动 SuperAgent 后端
+  // 启动页下拉外部点击关闭
+  useEffect(() => {
+    const h = (e) => {
+      if (launchWsRef.current && !launchWsRef.current.contains(e.target)) {
+        setLaunchWsOpen(false)
+        setLaunchModeOpen(false)
+      }
+    }
+    if (launchWsOpen || launchModeOpen) document.addEventListener('mousedown', h)
+    return () => document.removeEventListener('mousedown', h)
+  }, [launchWsOpen, launchModeOpen])
+
+  const openLaunchScreen = async () => {
+    if (standalone) {
+      window.saDesktop.chatExit && window.saDesktop.chatExit()
+      setStandalone(false)
+      setChatMessages([])
+      setChatBusy(false)
+    }
+    setLaunchWorkspace(wsData.activeProject || '__none__')
+    setLaunchWsOpen(false)
+    setLaunchModeOpen(false)
+    setLaunchSearch('')
+    setRightOpen(false)
+    setLaunchScreen(true)
+    setTimeout(() => inputRef.current && inputRef.current.focus(), 80)
+  }
+
+  const pickLaunchWorkspace = (ws) => {
+    setLaunchWorkspace(ws)
+    setLaunchWsOpen(false)
+    setLaunchModeOpen(false)
+    setTimeout(() => inputRef.current && inputRef.current.focus(), 30)
+  }
+
+  // 启动页发送第一条消息：按所选工作区进入项目编排或独立对话
+  const sendFromLaunch = async () => {
+    const text = inputText.trim()
+    if (!text || chatBusy || sending) return
+    if (launchWorkspace === '__none__') {
+      // 独立对话：直连 Codex，不启动 SuperAgent
+      const d = await window.saDesktop.chatStart()
+      if (!d || !d.ok) {
+        showToast('独立对话启动失败：' + ((d && d.error) || '找不到 Codex'), 'error')
+        return
+      }
+      const model = chatModel || d.models?.[0] || ''
+      setChatModels(d.models || [])
+      setChatModel(model)
+      setChatMessages([{ role: 'user', text }])
+      setInputText('')
+      setChatBusy(true)
+      setLaunchScreen(false)
+      setStandalone(true)
+      const res = await window.saDesktop.chatSend({ text, model })
+      if (res && !res.ok) {
+        setChatBusy(false)
+        setChatMessages((prev) => [...prev, { role: 'error', text: res.error || '发送失败' }])
+      }
+    } else {
+      // 项目工作区：切到所选项目并把第一条需求发给它的 SuperAgent 队列
+      let port = null
+      if (launchWorkspace !== wsData.activeProject) {
+        const wd = await window.saDesktop.selectWorkspace(launchWorkspace)
+        setWsData(wd)
+        const target = wd.workspaces.find((w) => w.project === launchWorkspace)
+        port = target && target.port
+      } else {
+        port = activePort
+      }
+      if (!port) {
+        showToast('该项目后端尚未就绪，请稍候再发', 'error')
+        return
+      }
+      setSending(true)
+      try {
+        const r = await fetch(`http://127.0.0.1:${port}/api/send`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, mode: 'queue' }),
+        })
+        const d = await r.json()
+        if (d.ok) {
+          const key = launchWorkspace
+          const now = Date.now() / 1000
+          setChatMap((prev) => {
+            const cur = prev[key] || { server: [], local: [], lastId: 0 }
+            return { ...prev, [key]: { ...cur, local: [...cur.local, { localId: `${Date.now()}-${Math.random()}`, text, mode: 'queue', ts: now }] } }
+          })
+          setInputText('')
+          setLaunchScreen(false)
+        } else {
+          showToast(d.error || '发送失败', 'error')
+        }
+      } catch (e) {
+        showToast('发送失败：' + e.message, 'error')
+      } finally {
+        setSending(false)
+      }
+    }
+  }
+
   const startStandalone = async () => {
     setProjectPickerOpen(false)
     const d = await window.saDesktop.chatStart()
@@ -1087,7 +1193,7 @@ export default function App() {
             <div className="ws-header-icons">
               <button className={`icon-btn ${searchOpen ? 'on' : ''}`} title="搜索项目" onClick={() => { setSearchOpen(!searchOpen); setSearchText('') }}>🔍</button>
               <button className="icon-btn" title={theme === 'dark' ? '切换浅色主题' : '切换深色主题'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>🌙</button>
-              <button className="icon-btn" title="添加项目到工作区" onClick={() => setProjectPickerOpen(true)}>＋</button>
+              <button className="icon-btn" title="新建会话（选择项目或独立聊天）" onClick={openLaunchScreen}>＋</button>
             </div>
           </div>
 
@@ -1147,7 +1253,128 @@ export default function App() {
 
           <div className="center-and-right">
             <main className="chat-area">
-              {standalone ? (
+              {launchScreen ? (
+                <div className="launch-screen" ref={launchWsRef}>
+                  <div className="launch-inner">
+                    <div className="launch-hero">
+                      <img src="./icon.png" alt="" className="launch-hero-logo" />
+                      <span className="launch-hero-title">SuperCodex</span>
+                      <span className="launch-hero-badge">{launchWorkspace === '__none__' ? '独立对话' : '长期主会话'}</span>
+                    </div>
+                    <div className="launch-selectors">
+                      <div className="launch-select-wrap">
+                        <button className={`launch-pill ${launchWsOpen ? 'active' : ''}`} onClick={() => { setLaunchWsOpen(!launchWsOpen); setLaunchModeOpen(false) }}>
+                          <span className="launch-pill-ic">📁</span>
+                          <span>{launchWorkspace === '__none__' ? '不在项目中工作' : projectName(launchWorkspace)}</span>
+                          <span className="launch-caret">▾</span>
+                        </button>
+                        {launchWsOpen && (
+                          <div className="launch-drop">
+                            <div className="launch-drop-search">
+                              <input autoFocus placeholder="搜索工作区" value={launchSearch} onChange={(e) => setLaunchSearch(e.target.value)} />
+                            </div>
+                            <div className="launch-drop-list">
+                              <button className="launch-drop-item" onClick={() => pickLaunchWorkspace('__none__')}>
+                                <span className="ld-ic">×</span><span>不在项目中工作</span>
+                                {launchWorkspace === '__none__' && <span className="ld-check">✓</span>}
+                              </button>
+                              <div className="launch-drop-divider" />
+                              {orderedWorkspaces.filter((w) => projectName(w.project).toLowerCase().includes(launchSearch.toLowerCase())).map((w) => (
+                                <button key={w.project} className="launch-drop-item" onClick={() => pickLaunchWorkspace(w.project)}>
+                                  <span className="ld-ic">📁</span><span>{projectName(w.project)}</span>
+                                  {launchWorkspace === w.project && <span className="ld-check">✓</span>}
+                                </button>
+                              ))}
+                            </div>
+                            <div className="launch-drop-divider" />
+                            <button className="launch-drop-item add" onClick={async () => {
+                              const wd = await window.saDesktop.addWorkspace()
+                              setWsData(wd)
+                              setLaunchWsOpen(false)
+                              if (wd && wd.activeProject) setLaunchWorkspace(wd.activeProject)
+                            }}>
+                              <span className="ld-ic">＋</span><span>添加工作区…</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="launch-select-wrap">
+                        <button className={`launch-pill ${launchModeOpen ? 'active' : ''}`} onClick={() => { setLaunchModeOpen(!launchModeOpen); setLaunchWsOpen(false) }}>
+                          <span>{launchWorkspace === '__none__' ? '聊天模式' : 'SuperAgent 编排'}</span>
+                          <span className="launch-caret">▾</span>
+                        </button>
+                        {launchModeOpen && (
+                          <div className="launch-drop mode-drop">
+                            <div className="launch-drop-list">
+                              <button className="launch-drop-item" onClick={() => pickLaunchWorkspace('__none__')}>
+                                <span>聊天模式（不在项目中工作）</span>
+                                {launchWorkspace === '__none__' && <span className="ld-check">✓</span>}
+                              </button>
+                              <button className="launch-drop-item" onClick={() => {
+                                const first = (launchWorkspace !== '__none__' && launchWorkspace) || wsData.activeProject
+                                if (first) pickLaunchWorkspace(first)
+                                else setLaunchModeOpen(false)
+                              }}>
+                                <span>SuperAgent 编排（在项目工作）</span>
+                                {launchWorkspace !== '__none__' && <span className="ld-check">✓</span>}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="composer launch-composer">
+                      <textarea
+                        ref={inputRef}
+                        className="composer-input"
+                        rows={4}
+                        placeholder="描述你想要构建的内容，/ 调用指令，@ 文件或对话"
+                        value={inputText}
+                        onChange={handleInputChange}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault()
+                            sendFromLaunch()
+                          } else if (e.key === 'Escape') {
+                            setLaunchScreen(false)
+                          }
+                        }}
+                      />
+                      <div className="comp-bar">
+                        <div className="comp-bar-left">
+                          <Tool icon="plus" title="添加文件作为材料" onClick={pickFiles} />
+                          <span className="launch-mode-hint">{launchWorkspace === '__none__' ? '不在项目中工作 · 单模型对话' : `项目 · ${projectName(launchWorkspace)}`}</span>
+                        </div>
+                        <div className="comp-bar-right">
+                          <div className="mp-wrap">
+                            <button className={`mp-trigger ${openModelMenu === 'launch' ? 'active' : ''}`} title="选择模型" onClick={() => setOpenModelMenu(openModelMenu === 'launch' ? null : 'launch')}>
+                              <span className="mp-trigger-text">{launchWorkspace === '__none__' ? (chatModel || modelOptions[0] || '选择模型') : (stateData.models.router || modelOptions[0])}</span>
+                              <span className="mp-caret">▾</span>
+                            </button>
+                            {openModelMenu === 'launch' && (
+                              <div className="mp-pop" style={{ bottom: 38 }}>
+                                {modelOptions.map((m) => (
+                                  <button key={m} className={`mp-opt ${m === (launchWorkspace === '__none__' ? (chatModel || modelOptions[0]) : stateData.models.router) ? 'sel' : ''}`}
+                                    onClick={() => {
+                                      if (launchWorkspace === '__none__') setChatModel(m)
+                                      else if (stateData.models.router !== m) handleModelChange('router', m)
+                                      setOpenModelMenu(null)
+                                    }}>
+                                    <span>{m}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          <button className="circle-send" disabled={!inputText.trim() || sending || chatBusy} title="发送（Enter）" onClick={sendFromLaunch}>↑</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : standalone ? (
                 <>
                   <div className="messages-scroll standalone-scroll">
                     {chatMessages.length === 0 ? (
@@ -1587,39 +1814,6 @@ export default function App() {
               <span className="ctx-ic">{it.icon}</span><span>{it.label}</span>
             </button>
           ))}
-        </div>
-      )}
-
-      {projectPickerOpen && (
-        <div className="picker-mask" onClick={() => { setProjectPickerOpen(false); setPickerListOpen(false) }}>
-          <div className="picker-card" onClick={(e) => e.stopPropagation()}>
-            <img src="./icon.png" alt="" className="picker-logo" />
-            <div className="picker-title">SuperCodex</div>
-            <div className="picker-sub">选择工作模式</div>
-            <div className="picker-options">
-              <button className="picker-opt" onClick={async () => { setProjectPickerOpen(false); await window.saDesktop.addWorkspace() }}>
-                <span className="picker-ic">＋</span><span>新建项目</span>
-              </button>
-              <button className={`picker-opt ${standalone ? 'selected' : ''}`} onClick={startStandalone}>
-                <span className="picker-ic">×</span><span>不在项目中工作</span><span className="picker-check">{standalone ? '✓' : ''}</span>
-              </button>
-              <button className="picker-opt" onClick={() => setPickerListOpen(!pickerListOpen)}>
-                <span className="picker-ic">📁</span><span>选择项目</span><span className="picker-check">{pickerListOpen ? '▾' : ''}</span>
-              </button>
-            </div>
-            {pickerListOpen && (
-              <div className="picker-project-list">
-                {orderedWorkspaces.map((w) => (
-                  <button key={w.project} className="picker-project" onClick={() => { setProjectPickerOpen(false); setPickerListOpen(false); selectWorkspace(w.project) }}>
-                    <span className="ws-dot" />{projectName(w.project)}
-                  </button>
-                ))}
-                <button className="picker-project" onClick={async () => { setProjectPickerOpen(false); setPickerListOpen(false); await window.saDesktop.addWorkspace() }}>
-                  <span className="picker-ic">＋</span>选择其他目录…
-                </button>
-              </div>
-            )}
-          </div>
         </div>
       )}
 
